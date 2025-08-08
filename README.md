@@ -90,6 +90,4 @@ chat_with_pdfs/
 - Slow first query: embedding model and tokenizer may download on first use.
 
 ### License
-MIT (or your choice)
-
-
+MIT
