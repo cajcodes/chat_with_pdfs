@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Interface</title>
+    <link rel="stylesheet" href="static/styles2.css">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://twemoji.maxcdn.com/v/latest/twemoji.min.js"></script>
+</head>
+<body>
+    <div id="container">
+        <div id="uploadArea" class="upload-area">
+            <p>Drag and drop a PDF file here or click to upload.</p>
+            <input type="file" id="fileInput" accept="application/pdf" multiple hidden>
+        </div>
+        <div id="chatWindow" class="chat-window">
+            <div id="chatMessages" class="chat-messages"></div>
+            <div id="typingIndicator" class="typing-indicator" style="display:none;">I'm typing...</div>
+            <form id="chatForm" class="chat-form">
+                <input id="input" type="text" placeholder="Type your message...">
+                <button type="submit">Send</button>
+            </form>
+        </div>
+    </div>
+    <img src="static/logo2.svg" id="logo" alt="Company Logo">
+    <img src="static/dingo2.webp" id="dolly" alt="Dolly the Data Dingo">
+    <script src="static/main.js"></script>
+</body>
+</html>
