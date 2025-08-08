@@ -1,6 +1,7 @@
 from flask import Flask, request, jsonify, send_file, send_from_directory, Response
 from werkzeug.utils import secure_filename
 import os
+import shutil
 import time
 from openai import OpenAI
 from langchain_community.vectorstores import Chroma
@@ -14,17 +15,52 @@ cors = CORS(app, resources={r"/*": {"origins": "*"}})  # Enable CORS for all rou
 
 history = []
 
-# Configuration for file uploads
+"""Configuration"""
 UPLOAD_FOLDER = './uploads'
+PERSIST_DIR = './chroma_db_nccn'
 ALLOWED_EXTENSIONS = {'pdf'}
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 client = OpenAI(base_url="http://localhost:1234/v1", api_key="not-needed")
 embedding_function = HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
-vector_db = Chroma(persist_directory="./chroma_db_nccn", embedding_function=embedding_function)
+
+def build_docs_from_pdf(file_path: str):
+    loaders = [PyPDFLoader(file_path)]
+    documents = []
+    for loader in loaders:
+        documents.extend(loader.load())
+    text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=100)
+    return text_splitter.split_documents(documents)
+
+def initialize_vectorstore():
+    # Start fresh each run: remove persisted Chroma DB
+    if os.path.exists(PERSIST_DIR):
+        shutil.rmtree(PERSIST_DIR)
+
+    vector_store = Chroma(
+        collection_name="pdfs",
+        persist_directory=PERSIST_DIR,
+        embedding_function=embedding_function,
+    )
+
+    # Rebuild from whatever PDFs are currently in uploads
+    all_docs = []
+    for name in os.listdir(UPLOAD_FOLDER):
+        if name.lower().endswith('.pdf'):
+            file_path = os.path.join(UPLOAD_FOLDER, name)
+            all_docs.extend(build_docs_from_pdf(file_path))
+
+    if all_docs:
+        vector_store.add_documents(all_docs)
+        vector_store.persist()
+
+    return vector_store
+
+vector_db = initialize_vectorstore()
 
 history = [
     {"role": "system", "content": "You are Dundee the Data Dingo, the friendly researcher with access to users' uploaded data. You always provide well-reasoned answers that are correct and helpful with context from the user's data. Dundee is casual, fun, and ALWAYS precise. You speak like an Aussie. Keep all your responses EXTREMELY CONCISE."},
@@ -50,9 +86,6 @@ def chat():
 
     return jsonify({'response': assistant_response})
 
-# Allowed file extensions
-ALLOWED_EXTENSIONS = {'pdf'}
-
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
@@ -75,15 +108,10 @@ def upload_pdf():
             file_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
             file.save(file_path)
 
-            # Process the PDF file to embed its contents into the vector database
-            loaders = [PyPDFLoader(file_path)]
-            docs = []
-            for loader in loaders:
-                docs.extend(loader.load())
-            
-            text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=100)
-            docs = text_splitter.split_documents(docs)
-            vectorstore = Chroma.from_documents(docs, embedding_function, persist_directory="./chroma_db_nccn")
+            # Process the PDF file to embed its contents into the shared vector database
+            docs = build_docs_from_pdf(file_path)
+            vector_db.add_documents(docs)
+            vector_db.persist()
 
             response_messages.append({
                 'file': filename,
